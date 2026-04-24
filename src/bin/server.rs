@@ -13,6 +13,10 @@ async fn handle_connection(
 ) -> Result<(), Box<dyn Error + Send + Sync>> {
     let mut bcast_rx = bcast_tx.subscribe();
 
+    ws_stream
+        .send(Message::text("Welcome to chat. Type a message!"))
+        .await?;
+
     loop {
         tokio::select! {
             // Receive message from this client and broadcast it

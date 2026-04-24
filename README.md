@@ -53,30 +53,73 @@ Both sides use the **WebSocket protocol** (`ws://`), as defined in the client vi
 
 ## Screenshot - Server on port 8080:
 
-![Experiment 2.2 - Server](assets/images/Experiment%202.1%3A%20Modifying%20port%20server.png)
+![Experiment 2.2 - Server](assets/images/Experiment%202.2%3A%20Modifying%20port%20server.png)
 
 ## Screenshot - Client when only server port is changed (connection refused):
 
-![Experiment 2.2 - Client error](assets/images/Experiment%202.1%3A%20Modifying%20port%20on%20server%20only%20client-1.png)
+![Experiment 2.2 - Client error](assets/images/Experiment%202.2%3A%20Modifying%20port%20on%20server%20only%20client-1.png)
 
 ## Screenshot - Server when only server port is changed:
 
-![Experiment 2.2 - Server only change](assets/images/Experiment%202.1%3A%20Modifying%20port%20on%20server%20only.png)
+![Experiment 2.2 - Server only change](assets/images/Experiment%202.2%3A%20Modifying%20port%20on%20server%20only.png)
 
 ## Screenshot - Client 1 after both sides updated:
 
-![Experiment 2.2 - Client 1](assets/images/Experiment%202.1%3A%20Modifying%20port%20client-1.png)
+![Experiment 2.2 - Client 1](assets/images/Experiment%202.2%3A%20Modifying%20port%20client-1.png)
 
 ## Screenshot - Client 2 after both sides updated:
 
-![Experiment 2.2 - Client 2](assets/images/Experiment%202.1%3A%20Modifying%20port%20client-2.png)
+![Experiment 2.2 - Client 2](assets/images/Experiment%202.2%3A%20Modifying%20port%20client-2.png)
 
 ## Screenshot - Server after both sides updated:
 
-![Experiment 2.2 - Client 2](assets/images/Experiment%202.1%3A%20Modifying%20port%20server.png)
+![Experiment 2.2 - Client 2](assets/images/Experiment%202.2%3A%20Modifying%20port%20server.png)
 
 ---
 
 ## Explanation:
 
 Since WebSocket is a connection-based protocol, **both the server and client must use the same port**. The server defines the port in `TcpListener::bind(...)`, while the client defines it in the WebSocket URI passed to `ClientBuilder::from_uri(...)`. Changing only the server side causes a `ConnectionRefused` error on the client because the client is still trying to connect to the old port `2000`. Once both are updated to `8080`, the chat works properly again.
+
+# Experiment 2.3: Small changes, add IP and Port
+
+## What was changed:
+
+Two modifications were made to `src/bin/server.rs`:
+
+1. A **welcome message** is sent to each client immediately upon connection:
+```rust
+ws_stream
+    .send(Message::text("Welcome to chat. Type a message!"))
+    .await?;
+```
+
+2. The broadcast message now includes the **sender's IP and Port**, so every other client knows who sent the message. This is already handled by the `(SocketAddr, String)` tuple in the broadcast channel from Experiment 2.2, which formats the message as `"{sender_addr}: {text}"` before sending to other clients.
+
+---
+
+## Screenshot - Server:
+
+![Experiment 2.3 - Server](assets/images/Experiment%202.3%3A%20Small%20changes%2C%20add%20IP%20and%20Port%20(server).png)
+
+## Screenshot - Client 1:
+
+![Experiment 2.3 - Client 1](assets/images/Experiment%202.3%3A%20Small%20changes%2C%20add%20IP%20and%20Port%20(client%201).png)
+
+## Screenshot - Client 2:
+
+![Experiment 2.3 - Client 2](assets/images/Experiment%202.3%3A%20Small%20changes%2C%20add%20IP%20and%20Port%20(client%202).png)
+
+---
+
+## Explanation:
+
+The welcome message `"Welcome to chat. Type a message!"` is sent directly from the server to a newly connected client before entering the broadcast loop. This makes the chat more informative — the client immediately knows it has successfully connected and is ready to send messages.
+
+The sender's IP and port (e.g., `127.0.0.1:52609`) is included in every broadcast message received by other clients, as seen in the screenshots. This is important because without a username system, the IP and port is the only way to identify who sent a message. The server logs also show `From client 127.0.0.1:52609: hellaw` and `From client 127.0.0.1:52610: hiii!`, confirming that both the server and clients correctly track and display the sender's identity.
+
+## Why the changes were made in `handle_connection` on the server side:
+
+The welcome message was placed at the very start of `handle_connection`, right before the `loop`, because that is the earliest point where we have access to the client's `ws_stream` to send a message to. It fires exactly once per connection, which is the correct behavior for a welcome message.
+
+The sender IP and port information was added on the server side rather than the client side because the server is the central authority that knows the `SocketAddr` of every connected client. Clients do not know each other's addresses — they only communicate through the server. By embedding the sender's address into the broadcast message at the server level inside `handle_connection`, we ensure that all recipients consistently receive properly labeled messages regardless of which client sent them. Doing this on the client side would be unreliable since a client could only know its own address, not others'.
